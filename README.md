@@ -27,6 +27,10 @@ Projekat pomoću GIS-a pokazuje gdje se u Crnoj Gori nalaze punjači za elektri�
 4. **Vjetro pogodnost:** 0,60 × gustina snage vjetra + 0,20 × nagib + 0,20 × blizina puta. Isključena su zaštićena područja i nagib veći od 25°.
 5. **Hidro potencijal:** pad rijeka u m/km iz modela terena, po dionicama od oko 2 km.
 6. **Predlog solarnih punjača:** najpogodnije lokacije uz puteve bez punjača, međusobno udaljene najmanje 20 km, sa procjenom proizvodnje iz PVGIS-a.
+7. **Kategorije punjača:** AC spori (do 22 kW), DC brzi (50–150 kW), HPC ultrabrzi (150+ kW) i nepoznata snaga, iz OSM tagova i Open Charge Map-a; dostupnost javni / privatni (hotel, restoran). Posebno se računa pokrivenost magistrala brzim tranzitnim punjačima: samo 7,2% teritorije je do 10 km od brzog punjača, a M-6 nema nijedan na 126 km.
+8. **Realističnije rutiranje:** nagib iz Copernicus DEM-a usporava vožnju i troši energiju (uspon/pad u oba smjera), ljeti je brzina na primorju i tranzitnim pravcima podijeljena sa 1,4, a mrežne izohrone 10/15/20 min zamjenjuju prosti bafer (posebno za sve i za brze punjače).
+9. **Izvodljivost:** blizina elektro mreže (dalekovodi i trafostanice iz OSM) je novi kriterijum solarne pogodnosti, a izbor 10 lokacija favorizuje blizinu pumpi, restorana, kafića, marketa i odmorišta. U QGIS panelu tab „Investicija“ daje bateriju i povrat investicije za 20 kWp + 50 kW DC punjač.
+10. **Objedinjeni sistem – vrijeme vožnje do punjača:** klik na bilo koji put (u QGIS-u i na web sajtu) daje minute i kilometre do najbližeg punjača kroz mrežu puteva, uz ograničenja brzine iz OSM-a ili zakonska po klasi puta. Isti klik prikazuje solarnu i vjetro pogodnost, GHI, visinu, zaštićena područja, najbližu elektranu i rijeku, podatke o opštini i zaključak da li je mjesto kandidat za novi solarni punjač. Sa 46 postojećih punjača 48,5% mreže je dalje od 20 min do punjača; sa 10 predloženih solarnih punjača 39,7%.
 
 ## Struktura repozitorijuma
 
@@ -37,29 +41,31 @@ Projekat pomoću GIS-a pokazuje gdje se u Crnoj Gori nalaze punjači za elektri�
 ├── rasteri/
 │   ├── solar_pogodnost.tif            # solarna pogodnost 0–100, mreža 100 m
 │   └── vjetar_pogodnost.tif           # vjetro pogodnost 0–100, mreža 100 m
+├── alat_lokacija.py                   # QGIS panel „Analiza lokacije“ (klik na put, domet, investicija)
+├── integracija/                       # graf puteva (8 scenarija) i rasteri za alat u QGIS-u
+├── web_integrisana/index.html         # objedinjeni web sajt (klik na put → vrijeme do punjača)
 ├── web_portal/index.html              # Mini Web GIS portal (QGIS2Web, Leaflet)
-├── web_mapa_najblizi_punjac.html      # Leaflet mapa: klik prikazuje najbliži punjač
 └── skripte/
-    ├── analiza_punjaca.py             # analiza pokrivenosti punjačima
-    └── energija.py                    # analiza obnovljivih izvora energije
+    ├── analiza_punjaca.py             # 1. punjači, kategorije snage, dostupnost, magistrale
+    ├── energija.py                    # 2. obnovljivi izvori, elektro mreža, POI, predlog lokacija
+    ├── ekonomija.py                   #    baterija i povrat investicije (koriste 2. i alat)
+    ├── izvoz_integracija.py           # 3. izvoz mreže puteva i slojeva
+    ├── mreza_dijkstra.py              # 4. graf, nagib iz DEM-a, sezona, Dijkstra (8 scenarija)
+    ├── vrijeme_izvoz.py               # 5. vrijeme do punjača i mrežne izohrone
+    └── ugradnja_qgis.py               # 6. objedinjavanje QGIS projekta i pokretanje alata
 ```
 
-Slojevi u `punjaci_cg.gpkg`: `punjaci`, `putevi`, `putevi_bez_punjaca`, `zona_10km`, `opstine_punjaci`, `elektrane_postojece`, `zasticena_podrucja`, `hidro_potencijal`, `predlog_solarni_punjaci`.
+Slojevi u `punjaci_cg.gpkg`: `punjaci`, `putevi`, `putevi_bez_punjaca`, `zona_10km`, `opstine_punjaci`, `elektrane_postojece`, `zasticena_podrucja`, `hidro_potencijal`, `predlog_solarni_punjaci`, `vrijeme_do_punjaca`, `izohrone`, `magistrale_brzi`, `zona_10km_brzi`, `putevi_bez_brzih`, `elektro_mreza`, `trafostanice`, `poi_sadrzaji`.
 
 ## Kako pokrenuti
 
-**QGIS projekat:** otvorite `punjaci_cg.qgz` u QGIS-u 3.x. Fajl `punjaci_cg.gpkg` i folder `rasteri` moraju biti u istom folderu kao projekat.
+**QGIS projekat:** otvorite `punjaci_cg.qgz` u QGIS-u 3.x. Fajl `punjaci_cg.gpkg` i folderi `rasteri` i `integracija` moraju biti u istom folderu kao projekat. Ako QGIS pita za makroe, izaberite „Enable macros“ i panel „Analiza lokacije“ se otvara sam. Inače u Python konzoli pokrenite `alat_lokacija.py` (Run Script) i kliknite na put.
 
-**Web mape:** otvorite `web_portal/index.html` ili `web_mapa_najblizi_punjac.html` u browseru. Za pozadinsku kartu potreban je internet.
+**Web sajt:** otvorite `web_integrisana/index.html` u browseru i kliknite na put. Za pozadinsku kartu potreban je internet. `web_portal/index.html` je jednostavniji QGIS2Web portal.
 
-**Ponovno pokretanje analize:**
-1. Skripte očekuju folder `Documents/GIS_punjaci` u korisničkom folderu. Ako radite na drugom mjestu, promijenite promjenljivu `OUT` na početku skripte.
-2. U QGIS-u otvorite **Plugins → Python Console** i pokrenite:
-   ```python
-   exec(open(r'C:\Users\<korisnik>\Documents\GIS_punjaci\analiza_punjaca.py', encoding='utf-8').read())
-   exec(open(r'C:\Users\<korisnik>\Documents\GIS_punjaci\energija.py', encoding='utf-8').read())
-   ```
-3. Skripte same preuzimaju podatke, ako već nisu preuzeti, i rade analizu. Na kraju snimaju slojeve, projekat i karte.
+**Ponovno pokretanje analize:** skripte same nalaze folder projekta (nema fiksnih putanja). U QGIS-u otvorite **Plugins → Python Console**, otvorite skriptu u editoru konzole i kliknite **Run Script**, redom:
+`analiza_punjaca.py` → `energija.py` → `izvoz_integracija.py` → `mreza_dijkstra.py` → `vrijeme_izvoz.py` → `ugradnja_qgis.py`.
+Za Open Charge Map je potreban besplatan API ključ (promjenljiva okruženja `OCM_API_KEY` ili fajl `izvorni_podaci/ocm_kljuc.txt`, koji se ne objavljuje). Ako Overpass, Open Charge Map ili PVGIS nisu dostupni, skripte koriste ranije sačuvane podatke.
 
 ## Izvori podataka
 
